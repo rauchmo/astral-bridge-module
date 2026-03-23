@@ -1,0 +1,51 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract version from tag
+        id: version
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Update module.json for release
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          jq \
+            --arg v "$VERSION" \
+            --arg dl "https://github.com/${REPO}/releases/download/v${VERSION}/astral-bridge.zip" \
+            --arg mf "https://github.com/${REPO}/releases/latest/download/module.json" \
+            '.version = $v | .download = $dl | .manifest = $mf' \
+            module.json > module.json.tmp
+          mv module.json.tmp module.json
+
+      - name: Build zip
+        run: |
+          zip -r astral-bridge.zip \
+            module.json \
+            scripts/ \
+            styles/ \
+            README.md \
+            CHANGELOG.md \
+            LICENSE
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            astral-bridge.zip
+            module.json
+          generate_release_notes: false
+          body_path: CHANGELOG.md
